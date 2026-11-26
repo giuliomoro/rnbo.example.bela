@@ -55,8 +55,11 @@ static RNBO::CoreObject* rnbo;
 static RNBO::PresetList* presetList;
 static std::vector<bool> digitalParametersPast(parametersFromDigital.size());
 static RNBO::MidiEventList midiInput; // whether it's actually used or not depends on BELA_RNBO_USE_MIDI
+static RNBO::MidiEventList midiOutput; // whether it's actually used or not depends on BELA_RNBO_USE_MIDI
 #ifdef BELA_RNBO_USE_MIDI
+static const char* kMidiPort = "hw:0,0,0";
 static bool useMidi = false;
+static bool useMidiOut = false;
 #include <libraries/Midi/Midi.h>
 static Midi midi;
 #endif // BELA_RNBO_USE_MIDI
@@ -128,11 +131,14 @@ bool setup(BelaContext *context, void *userData)
 	rnbo = new RNBO::CoreObject;
 #ifdef BELA_RNBO_USE_MIDI
 	useMidi = rnbo->getNumMidiInputPorts() > 0;
+	useMidiOut = rnbo->getNumMidiOutputPorts() > 0;
 	if(useMidi)
 	{
-		midi.readFrom("hw:0,0,0");
+		midi.readFrom(kMidiPort);
 		midi.enableParser(true);
 	}
+	if(useMidiOut)
+		midi.writeTo(kMidiPort);
 #endif // BELA_RNBO_USE_MIDI
 #ifdef BELA_RNBO_LOAD_DEPENDENCIES
 	// Read in the dependencies.json file as a std::string
@@ -381,7 +387,22 @@ void render(BelaContext *context, void *userData)
 		else
 			outputs[c] = context->analogOut + (c - (context->audioOutChannels)) * nFrames;
 	}
-	rnbo->process(inputs, nInChannels, outputs, nOutChannels, nFrames, &midiInput);
+	midiOutput.clear();
+	rnbo->process(inputs, nInChannels, outputs, nOutChannels, nFrames, &midiInput, &midiOutput);
+#ifdef BELA_RNBO_USE_MIDI
+	if(useMidiOut)
+	{
+		for(const auto& ev : midiOutput)
+		{
+			midi_byte_t bytes[3];
+			unsigned int len = ev.getLength();
+			for(unsigned int n = 0; n < len && n < sizeof(bytes); ++n)
+				bytes[n] = ev.getData()[n];
+			if(len)
+				midi.writeOutput(bytes, len);
+		}
+	}
+#endif // BELA_RNBO_USE_MIDI
 }
 
 void cleanup(BelaContext *context, void *userData)
