@@ -174,10 +174,11 @@ bool setup(BelaContext *context, void *userData)
 
 				if (sf) {
 					// Make space to store the file
-					const uint32_t sampleBufferSize = sizeof(float) * info.frames * info.channels;
+					const uint32_t samples = info.frames * info.channels;
+					const uint32_t sampleBufferSize = sizeof(float) * samples;
 					float *sampleBuffer = (float *) malloc(sampleBufferSize);
 
-					int readSamples = sf_read_float(sf, (float *) sampleBuffer, sampleBufferSize);
+					int readSamples = sf_read_float(sf, (float *) sampleBuffer, samples);
 
 					rnbo->setExternalData(
 					idstr.c_str(),
